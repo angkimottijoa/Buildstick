@@ -8,3 +8,5 @@ examples/demo.mcstructure
 *.mcstructure
 !examples/demo.schem
 .venv/
+scratch_*.py
+output/
