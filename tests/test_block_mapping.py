@@ -86,3 +86,20 @@ def test_mapping_is_cached_and_counted_once_per_key():
     mapper.map(JavaBlock("minecraft:diamond_block"))
     mapper.map(JavaBlock("minecraft:diamond_block"))
     assert mapper.stats[CONFIDENCE_PASSTHROUGH] == 1
+
+
+def test_trapdoor_uses_the_5_minus_direction_order_not_the_door_order():
+    """Bedrock stores trapdoor facing as 5 - direction against PocketMine's
+    Facing constants (north 2, south 3, west 4, east 5), which is a
+    different order from the south/west/north/east one doors use."""
+    mapper = BlockMapper()
+    expected = {"east": 0, "west": 1, "south": 2, "north": 3}
+    for facing, want in expected.items():
+        r = mapper.map(JavaBlock("minecraft:iron_trapdoor", {"facing": facing, "open": "true"}))
+        assert r.block.states["direction"] == want, facing
+        assert r.block.states["open_bit"] is True
+
+    # A door with the same facing must still use the door order, so the two
+    # tables cannot silently be collapsed into one.
+    door = mapper.map(JavaBlock("minecraft:oak_door", {"facing": "east"}))
+    assert door.block.states["direction"] == 3

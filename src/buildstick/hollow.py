@@ -38,7 +38,7 @@ def _find_or_add_air(palette: List[JavaBlock]) -> int:
     return len(palette) - 1
 
 
-def _air_distance(is_air: List[bool], size, max_depth: int) -> List[int]:
+def air_distance(is_air: List[bool], size, max_depth: int) -> List[int]:
     """Multi-source BFS distance (in face-steps) from each cell to the
     nearest air -- real air cells (distance 0), or the space just outside
     the bounding box (distance 1). Stops expanding past ``max_depth``, so
@@ -95,7 +95,7 @@ def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
     w, h, l = grid.width, grid.height, grid.length
     volume = w * h * l
     is_air = [grid.palette[p].name in AIR_BLOCK_NAMES for p in grid.blocks]
-    dist = _air_distance(is_air, (w, h, l), max_depth=wall_thickness)
+    dist = air_distance(is_air, (w, h, l), max_depth=wall_thickness)
 
     new_palette = list(grid.palette)
     air_index = None
@@ -141,7 +141,7 @@ def layered_shell(grid: BlockGrid, layer_materials: List[str]) -> BlockGrid:
     w, h, l = grid.width, grid.height, grid.length
     volume = w * h * l
     is_air = [grid.palette[p].name in AIR_BLOCK_NAMES for p in grid.blocks]
-    dist = _air_distance(is_air, (w, h, l), max_depth=len(layer_materials))
+    dist = air_distance(is_air, (w, h, l), max_depth=len(layer_materials))
 
     new_palette: List[JavaBlock] = [JavaBlock("minecraft:air")]
     air_index = 0
@@ -169,3 +169,7 @@ def layered_shell(grid: BlockGrid, layer_materials: List[str]) -> BlockGrid:
         block_entities=grid.block_entities,
         source_format=grid.source_format,
     )
+
+
+# Back-compat alias for the pre-public name.
+_air_distance = air_distance

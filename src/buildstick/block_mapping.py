@@ -138,6 +138,15 @@ def _handle_door(short_name: str, props: Dict[str, str]) -> Optional[BedrockBloc
     )
 
 
+# Trapdoors do NOT use the south/west/north/east order the doors and fence
+# gates use. Bedrock stores them so that facing = 5 - direction against
+# PocketMine's Facing constants (down 0, up 1, north 2, south 3, west 4,
+# east 5), which inverts and reorders the pairs. PocketMine reads them with
+# a dedicated `read5MinusHorizontalFacing()` whose docblock records why:
+# "This is for trapdoors, because Mojang botched the conversion in 1.13".
+_TRAPDOOR_DIRECTION = {"east": 0, "west": 1, "south": 2, "north": 3}
+
+
 def _handle_trapdoor(short_name: str, props: Dict[str, str]) -> Optional[BedrockBlock]:
     if not short_name.endswith("_trapdoor"):
         return None
@@ -145,7 +154,7 @@ def _handle_trapdoor(short_name: str, props: Dict[str, str]) -> Optional[Bedrock
     return BedrockBlock(
         name=f"minecraft:{short_name}",
         states={
-            "direction": _CARDINAL_ORDER.get(facing, 0),
+            "direction": _TRAPDOOR_DIRECTION.get(facing, 0),
             "open_bit": _to_bool(props.get("open")),
             "upside_down_bit": props.get("half") == "top",
         },
