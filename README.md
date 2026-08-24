@@ -45,7 +45,8 @@ buildstick examples/demo.schem examples/demo.mcstructure
 넘긴" 상태인지 요약을 출력합니다:
 
 ```
-Converted examples/demo.schem (2x2x2, 8 blocks, format=sponge-schem-v2) -> examples/demo.mcstructure
+Loaded examples/demo.schem (2x2x2, 8 blocks, format=sponge-schem-v2)
+-> wrote examples/demo.mcstructure
 Block mapping summary:
   exact overrides applied : 0
   known-category handled  : 5
@@ -62,9 +63,38 @@ Block mapping summary:
 ```python
 from buildstick import convert
 
-grid, mapper = convert("input.schem", "output.mcstructure")
-print(mapper.summary())
+result = convert("input.schem", "output.mcstructure")
+print(result.grid.width, result.grid.height, result.grid.length)
+print(result.mapper.summary())
 ```
+
+`convert()`는 `grid`(BlockGrid), `mapper`(BlockMapper),
+`hollowed_count`(`hollow_walls=True`일 때 제거된 블록 수), `split`
+(`split_tile_size`를 줬을 때의 `SplitResult`, 아니면 `None`) 필드를 가진
+`ConversionResult`를 반환합니다.
+
+## 속이 꽉 찬 구조물 비우기 (`--hollow`)
+
+스키매틱 내부가 꽉 채워진 경우, 겉모습은 그대로 두고 완전히 둘러싸인
+내부 블록만 공기로 바꿔서 블록 수를 줄일 수 있습니다.
+
+```bash
+buildstick house.schem house_hollow.mcstructure --hollow --wall-thickness 1
+```
+
+- `--wall-thickness N` (기본값 1): 표면에서부터 몇 블록 두께까지는
+  항상 그대로 남겨둘지 지정합니다.
+- **표면이 깨지지 않는다는 보장**: 원본 상태에서 공기(바깥쪽이든, 원래
+  건축물 안에 이미 있던 방/구멍이든)로부터 `wall-thickness` 이내
+  거리에 있는 블록은 절대 건드리지 않습니다. 이 판정은 블록을 지우기
+  *전*의 원래 배치를 기준으로 한 번에 계산하기 때문에, 어떤 두 조각이
+  같이 비워지든 이미 "표면"으로 분류된 블록은 항상 그대로 남습니다.
+  즉 겉면은 원본과 완전히 동일하게 이어지고, 오직 완전히 막혀 있던
+  내부 공간만 비워집니다. (WorldEdit의 `//hollow`와 같은 방식입니다.)
+- 이미 건축물 안에 방이나 빈 공간이 있다면, 그 벽도 마찬가지로
+  `wall-thickness`만큼 보호되어 뚫리지 않습니다.
+- `--split`과 함께 써도 됩니다 (내부 비우기 → 조각내기 순서로 처리됩니다).
+- GUI에서는 "내부를 비우고 겉껍데기만 남기기" 체크박스로 사용합니다.
 
 ## 지원 입력 포맷
 
@@ -233,6 +263,7 @@ src/buildstick/
   legacy_ids.py         # 레거시 숫자 ID -> 최신 Java 블록명 테이블
   block_mapping.py      # Java -> Bedrock 블록/상태 매핑 엔진
   bedrock_structure.py  # .mcstructure NBT 빌더/직렬화
+  hollow.py             # 내부 비우기 (BFS 기반, 표면 보존 보장)
   tiling.py             # 큰 BlockGrid를 조각(Tile)으로 분할
   installer.py          # 함수 설치용 + 구조물 블록 설치용 생성
   converter.py          # 포맷 감지 + 전체 변환 파이프라인 (+ 분할 모드)

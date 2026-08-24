@@ -18,9 +18,7 @@ import math
 from dataclasses import dataclass
 from typing import Iterator, List, Tuple
 
-from .blockgrid import BlockGrid, JavaBlock
-
-AIR_NAMES = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+from .blockgrid import AIR_BLOCK_NAMES, BlockGrid, JavaBlock
 
 
 @dataclass
@@ -31,7 +29,7 @@ class Tile:
 
 
 def _is_air_index(grid: BlockGrid, palette_idx: int) -> bool:
-    return grid.palette[palette_idx].name in AIR_NAMES
+    return grid.palette[palette_idx].name in AIR_BLOCK_NAMES
 
 
 def split_grid(grid: BlockGrid, tile_size: int) -> List[Tile]:

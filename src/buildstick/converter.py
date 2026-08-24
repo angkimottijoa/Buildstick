@@ -7,9 +7,9 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
-from . import bedrock_structure, installer, legacy_schematic, nbt, schem, tiling
+from . import bedrock_structure, hollow, installer, legacy_schematic, nbt, schem, tiling
 from .block_mapping import BlockMapper, load_overrides
 from .blockgrid import BlockGrid
 from .tiling import Tile
@@ -33,6 +33,14 @@ class SplitResult:
     function_path: str
     structure_block_installer_path: str
     setup_notes_path: str
+
+
+@dataclass
+class ConversionResult:
+    grid: BlockGrid
+    mapper: BlockMapper
+    hollowed_count: int = 0
+    split: Optional[SplitResult] = None
 
 
 def _sniff_format(data: bytes) -> str:
@@ -75,7 +83,9 @@ def convert(
     output_path: str,
     overrides_path: Optional[str] = None,
     split_tile_size: Optional[int] = None,
-) -> Tuple[BlockGrid, BlockMapper, Optional[SplitResult]]:
+    hollow_walls: bool = False,
+    wall_thickness: int = 1,
+) -> ConversionResult:
     """Convert ``input_path`` into ``output_path``.
 
     With ``split_tile_size`` left as ``None``, writes a single
@@ -87,14 +97,26 @@ def convert(
     per tile (each tile capped at ``split_tile_size`` blocks per axis), a
     ``.mcfunction`` that loads every tile back into place, and a
     best-effort Structure-Block "ghost" installer. See :mod:`installer`.
+
+    With ``hollow_walls`` set, the solid interior is carved out first (see
+    :mod:`hollow`), leaving an unbroken shell ``wall_thickness`` blocks
+    thick -- the visible surface is left byte-for-byte identical, only the
+    inside becomes air.
     """
     grid = load_schematic(input_path)
+
+    hollowed_count = 0
+    if hollow_walls:
+        hollow_result = hollow.hollow_grid(grid, wall_thickness=wall_thickness)
+        grid = hollow_result.grid
+        hollowed_count = hollow_result.hollowed_count
+
     overrides = load_overrides(overrides_path) if overrides_path else None
     mapper = BlockMapper(overrides)
 
     if split_tile_size is None:
         bedrock_structure.write_file(output_path, grid, mapper)
-        return grid, mapper, None
+        return ConversionResult(grid=grid, mapper=mapper, hollowed_count=hollowed_count)
 
     base_name = sanitize_identifier(os.path.splitext(os.path.basename(input_path))[0])
     pack_dir = output_path
@@ -121,7 +143,7 @@ def convert(
     with open(notes_path, "w", encoding="utf-8") as f:
         f.write(installer.build_setup_notes(tiles, base_name))
 
-    result = SplitResult(
+    split_result = SplitResult(
         base_name=base_name,
         pack_dir=pack_dir,
         tiles=tiles,
@@ -129,4 +151,4 @@ def convert(
         structure_block_installer_path=sb_path,
         setup_notes_path=notes_path,
     )
-    return grid, mapper, result
+    return ConversionResult(grid=grid, mapper=mapper, hollowed_count=hollowed_count, split=split_result)

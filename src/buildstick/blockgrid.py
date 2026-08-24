@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+AIR_BLOCK_NAMES = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+
 
 @dataclass
 class JavaBlock:

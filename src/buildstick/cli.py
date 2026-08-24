@@ -33,25 +33,50 @@ def main(argv=None) -> int:
             "Blocks (Bedrock's Structure Block UI cannot save pieces bigger than 64x255x64)."
         ),
     )
+    parser.add_argument(
+        "--hollow",
+        action="store_true",
+        help=(
+            "Carve out the solid interior before converting, leaving an unbroken shell "
+            "(see --wall-thickness). The visible surface is left exactly as-is; only "
+            "fully-enclosed interior blocks become air."
+        ),
+    )
+    parser.add_argument(
+        "--wall-thickness",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Shell thickness in blocks when --hollow is used (default: 1)",
+    )
     parser.add_argument("-q", "--quiet", action="store_true", help="Suppress the mapping summary")
     args = parser.parse_args(argv)
 
     try:
-        grid, mapper, split_result = convert(
-            args.input, args.output, overrides_path=args.overrides, split_tile_size=args.split
+        result = convert(
+            args.input,
+            args.output,
+            overrides_path=args.overrides,
+            split_tile_size=args.split,
+            hollow_walls=args.hollow,
+            wall_thickness=args.wall_thickness,
         )
     except Exception as exc:  # noqa: BLE001 - CLI top-level error boundary
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    grid = result.grid
     print(
         f"Loaded {args.input} ({grid.width}x{grid.height}x{grid.length}, "
         f"{grid.volume()} blocks, format={grid.source_format})"
     )
+    if args.hollow:
+        print(f"Hollowed out {result.hollowed_count} interior block(s) (wall thickness {args.wall_thickness})")
 
-    if split_result is None:
+    if result.split is None:
         print(f"-> wrote {args.output}")
     else:
+        split_result = result.split
         print(f"-> wrote behavior pack '{split_result.base_name}' to {split_result.pack_dir}")
         print(f"   {len(split_result.tiles)} non-empty piece(s) under structures/{split_result.base_name}/")
         print(f"   function installer : {split_result.function_path}")
@@ -61,7 +86,7 @@ def main(argv=None) -> int:
 
     if not args.quiet:
         print("Block mapping summary:")
-        print(mapper.summary())
+        print(result.mapper.summary())
     return 0
 
 

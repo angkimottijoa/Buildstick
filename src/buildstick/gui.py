@@ -37,6 +37,8 @@ class BuildstickApp:
         self.overrides_path = tk.StringVar()
         self.split_enabled = tk.BooleanVar(value=False)
         self.tile_size = tk.StringVar(value="64")
+        self.hollow_enabled = tk.BooleanVar(value=False)
+        self.wall_thickness = tk.StringVar(value="1")
 
         self._build_widgets()
         self.root.after(100, self._drain_queue)
@@ -53,7 +55,28 @@ class BuildstickApp:
         entry.pack(side="left", fill="x", expand=True, padx=(8, 4), pady=8)
         ttk.Button(input_frame, text="찾아보기...", command=self._pick_input).pack(side="left", padx=(0, 8), pady=8)
 
-        split_frame = ttk.LabelFrame(self.root, text="2. 출력 방식")
+        hollow_frame = ttk.LabelFrame(self.root, text="2. (선택) 속이 꽉 찬 구조물 비우기")
+        hollow_frame.pack(fill="x", **pad)
+        ttk.Checkbutton(
+            hollow_frame,
+            text="내부를 비우고 겉껍데기만 남기기 (표면은 그대로, 완전히 둘러싸인 내부만 제거)",
+            variable=self.hollow_enabled,
+            command=self._on_hollow_toggle,
+        ).pack(anchor="w", padx=8, pady=(8, 0))
+
+        thickness_row = ttk.Frame(hollow_frame)
+        thickness_row.pack(fill="x", padx=8, pady=(2, 8))
+        ttk.Label(thickness_row, text="벽 두께 (블록):").pack(side="left")
+        self.wall_thickness_entry = ttk.Entry(thickness_row, textvariable=self.wall_thickness, width=6)
+        self.wall_thickness_entry.pack(side="left", padx=(6, 0))
+        ttk.Label(
+            thickness_row,
+            text="(표면에서 이 두께만큼은 항상 그대로 남아 구멍이 생기지 않습니다)",
+            foreground="#666666",
+        ).pack(side="left", padx=(8, 0))
+        self._set_wall_thickness_enabled(False)
+
+        split_frame = ttk.LabelFrame(self.root, text="3. 출력 방식")
         split_frame.pack(fill="x", **pad)
         ttk.Checkbutton(
             split_frame,
@@ -74,14 +97,14 @@ class BuildstickApp:
         ).pack(side="left", padx=(8, 0))
         self._set_tile_size_enabled(False)
 
-        output_frame = ttk.LabelFrame(self.root, text="3. 출력 위치")
+        output_frame = ttk.LabelFrame(self.root, text="4. 출력 위치")
         output_frame.pack(fill="x", **pad)
         self.output_entry = ttk.Entry(output_frame, textvariable=self.output_path)
         self.output_entry.pack(side="left", fill="x", expand=True, padx=(8, 4), pady=8)
         self.output_button = ttk.Button(output_frame, text="찾아보기...", command=self._pick_output)
         self.output_button.pack(side="left", padx=(0, 8), pady=8)
 
-        overrides_frame = ttk.LabelFrame(self.root, text="4. (선택) 블록 매핑 오버라이드 JSON")
+        overrides_frame = ttk.LabelFrame(self.root, text="5. (선택) 블록 매핑 오버라이드 JSON")
         overrides_frame.pack(fill="x", **pad)
         ttk.Entry(overrides_frame, textvariable=self.overrides_path).pack(
             side="left", fill="x", expand=True, padx=(8, 4), pady=8
@@ -148,6 +171,12 @@ class BuildstickApp:
     def _set_tile_size_enabled(self, enabled: bool):
         self.tile_size_entry.configure(state="normal" if enabled else "disabled")
 
+    def _on_hollow_toggle(self):
+        self._set_wall_thickness_enabled(self.hollow_enabled.get())
+
+    def _set_wall_thickness_enabled(self, enabled: bool):
+        self.wall_thickness_entry.configure(state="normal" if enabled else "disabled")
+
     # ------------------------------------------------------------------
     # Logging helpers (safe to call from the worker thread)
     # ------------------------------------------------------------------
@@ -199,26 +228,47 @@ class BuildstickApp:
                 messagebox.showerror("잘못된 값", "조각 크기는 1 이상의 정수여야 합니다.")
                 return
 
+        wall_thickness = 1
+        if self.hollow_enabled.get():
+            try:
+                wall_thickness = int(self.wall_thickness.get())
+                if wall_thickness <= 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("잘못된 값", "벽 두께는 1 이상의 정수여야 합니다.")
+                return
+
         self.convert_button.configure(state="disabled")
         self.progress.start(12)
         self._log(f"변환 시작: {input_path}")
 
         self._worker = threading.Thread(
-            target=self._run_conversion, args=(input_path, output_path, overrides_path, tile_size), daemon=True
+            target=self._run_conversion,
+            args=(input_path, output_path, overrides_path, tile_size, self.hollow_enabled.get(), wall_thickness),
+            daemon=True,
         )
         self._worker.start()
 
-    def _run_conversion(self, input_path, output_path, overrides_path, tile_size):
+    def _run_conversion(self, input_path, output_path, overrides_path, tile_size, hollow_walls, wall_thickness):
         try:
-            grid, mapper, split_result = convert(
-                input_path, output_path, overrides_path=overrides_path, split_tile_size=tile_size
+            result = convert(
+                input_path,
+                output_path,
+                overrides_path=overrides_path,
+                split_tile_size=tile_size,
+                hollow_walls=hollow_walls,
+                wall_thickness=wall_thickness,
             )
+            grid = result.grid
             lines = [
                 f"입력: {grid.width}x{grid.height}x{grid.length} ({grid.volume()} blocks, {grid.source_format})",
             ]
-            if split_result is None:
+            if hollow_walls:
+                lines.append(f"내부 비우기: {result.hollowed_count}개 블록 제거 (벽 두께 {wall_thickness})")
+            if result.split is None:
                 lines.append(f"출력 완료: {output_path}")
             else:
+                split_result = result.split
                 lines.append(f"설치용 팩 완료: {split_result.pack_dir}")
                 lines.append(f"  조각 수: {len(split_result.tiles)}")
                 lines.append(f"  자동 조립 함수: {split_result.function_path}")
@@ -227,7 +277,7 @@ class BuildstickApp:
                 lines.append(f"  설정 안내 텍스트: {split_result.setup_notes_path}")
             lines.append("")
             lines.append("블록 매핑 요약:")
-            lines.append(mapper.summary())
+            lines.append(result.mapper.summary())
             self._queue.put(("done", "\n".join(lines)))
         except Exception:  # noqa: BLE001 - surface any failure in the UI, not just the console
             self._queue.put(("error", traceback.format_exc()))
