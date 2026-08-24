@@ -46,3 +46,37 @@ class BlockGrid:
 
     def volume(self) -> int:
         return self.width * self.height * self.length
+
+
+def mirror_grid(grid: "BlockGrid", axis: str = "x") -> "BlockGrid":
+    """Return a left-right (or front-back) mirrored copy of ``grid``.
+
+    ``axis`` selects which horizontal axis gets flipped: 'x' mirrors east-west,
+    'z' mirrors north-south. (Mirroring the vertical 'y' axis would just turn
+    a build upside down, which isn't a "mirror mode" in the usual sense, so
+    it isn't offered here.)
+    """
+    if axis not in ("x", "z"):
+        raise ValueError("axis must be 'x' or 'z'")
+
+    w, h, l = grid.width, grid.height, grid.length
+    new_blocks = [0] * (w * h * l)
+    for y in range(h):
+        for z in range(l):
+            for x in range(w):
+                src = grid.index(x, y, z)
+                if axis == "x":
+                    dst = grid.index(w - 1 - x, y, z)
+                else:
+                    dst = grid.index(x, y, l - 1 - z)
+                new_blocks[dst] = grid.blocks[src]
+
+    return BlockGrid(
+        width=w,
+        height=h,
+        length=l,
+        palette=list(grid.palette),
+        blocks=new_blocks,
+        block_entities=grid.block_entities,
+        source_format=grid.source_format,
+    )

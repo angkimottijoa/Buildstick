@@ -1,7 +1,7 @@
 import pytest
 
 from buildstick.blockgrid import BlockGrid, JavaBlock
-from buildstick.hollow import hollow_grid
+from buildstick.hollow import hollow_grid, layered_shell
 
 
 def _solid_cube(size, name="minecraft:stone"):
@@ -71,6 +71,36 @@ def test_rejects_non_positive_thickness():
     grid = _solid_cube(3)
     with pytest.raises(ValueError):
         hollow_grid(grid, wall_thickness=0)
+
+
+def test_layered_shell_two_materials():
+    grid = _solid_cube(5)
+    out = layered_shell(grid, ["minecraft:cyan_stained_glass", "minecraft:gray_stained_glass_pane"])
+
+    # Outer face (touches air/outside directly) -> layer 0 material.
+    assert out.get(0, 2, 2).name == "minecraft:cyan_stained_glass"
+    # One step in -> layer 1 material.
+    assert out.get(1, 2, 2).name == "minecraft:gray_stained_glass_pane"
+    # Two steps in (the old dead center) is beyond both layers -> air.
+    assert out.get(2, 2, 2).name == "minecraft:air"
+
+
+def test_layered_shell_single_material_matches_hollow_thickness_1():
+    grid = _solid_cube(5)
+    out = layered_shell(grid, ["minecraft:stone"])
+    hollowed = hollow_grid(grid, wall_thickness=1).grid
+    for x in range(5):
+        for y in range(5):
+            for z in range(5):
+                expected = "minecraft:air" if hollowed.get(x, y, z).name == "minecraft:air" else "minecraft:stone"
+                assert out.get(x, y, z).name == expected
+
+
+def test_layered_shell_rejects_empty_layers():
+    import pytest
+
+    with pytest.raises(ValueError):
+        layered_shell(_solid_cube(3), [])
 
 
 def test_preserves_metadata():

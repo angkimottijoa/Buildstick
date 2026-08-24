@@ -267,6 +267,31 @@ out_pack/
 - CLI: `buildstick input.schem out_pack --split 64`
 - GUI: "큰 구조물을 조각내서 설치용 팩으로 만들기" 체크 후 조각 크기 입력
 
+## 거울 반전 / 여러 재질로 된 표면 (라이브러리 함수, CLI 미노출)
+
+아직 CLI/GUI에 옵션으로 노출하진 않았지만, 스크립트에서 바로 쓸 수 있는
+함수 두 개가 있습니다:
+
+- `buildstick.blockgrid.mirror_grid(grid, axis="x")`: 좌우(x축) 또는
+  앞뒤(z축)로 거울 반전한 새 `BlockGrid`를 반환합니다.
+- `buildstick.hollow.layered_shell(grid, ["재질1", "재질2", ...])`: 표면에서부터
+  N번째 층까지 서로 다른 재질을 입히고, 그보다 안쪽은 전부 비웁니다
+  (`hollow_grid`와 같은 BFS 기반 거리 계산이라 표면이 깨지지 않는다는
+  보장이 동일하게 적용됩니다). 예를 들어 겉면은 청록색 스테인글라스,
+  그 안쪽 한 겹은 회색 판유리로 마감하려면:
+
+  ```python
+  from buildstick.blockgrid import mirror_grid
+  from buildstick.hollow import layered_shell
+
+  grid = mirror_grid(grid, axis="x")
+  grid = layered_shell(grid, ["minecraft:cyan_stained_glass", "minecraft:gray_stained_glass_pane"])
+  ```
+
+  `layered_shell`은 속이 빈 얇은 표면이 아니라 **꽉 찬 입체**를 넣어야
+  의미가 있습니다(레이어를 깎아낼 두께가 있어야 하므로) — `.obj` 모델은
+  `voxelize.fill_interior()`로 먼저 속을 채운 뒤에 적용하세요.
+
 ## 워터로깅
 
 Java의 `waterlogged=true` 속성은 Bedrock 구조물 포맷의 두 번째 블록
@@ -305,7 +330,7 @@ src/buildstick/
   legacy_ids.py         # 레거시 숫자 ID -> 최신 Java 블록명 테이블
   block_mapping.py      # Java -> Bedrock 블록/상태 매핑 엔진
   bedrock_structure.py  # .mcstructure NBT 빌더/직렬화
-  hollow.py             # 내부 비우기 (BFS 기반, 표면 보존 보장)
+  hollow.py             # 내부 비우기 + 다중 재질 표면(layered_shell) (BFS 기반, 표면 보존 보장)
   tiling.py             # 큰 BlockGrid를 조각(Tile)으로 분할
   installer.py          # 함수 설치용 + 구조물 블록 설치용 생성
   converter.py          # 포맷 감지 + 전체 변환 파이프라인 (+ 분할 모드)

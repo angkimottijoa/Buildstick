@@ -38,22 +38,20 @@ def _find_or_add_air(palette: List[JavaBlock]) -> int:
     return len(palette) - 1
 
 
-def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
-    if wall_thickness < 1:
-        raise ValueError("wall_thickness must be >= 1")
-
-    w, h, l = grid.width, grid.height, grid.length
+def _air_distance(is_air: List[bool], size, max_depth: int) -> List[int]:
+    """Multi-source BFS distance (in face-steps) from each cell to the
+    nearest air -- real air cells (distance 0), or the space just outside
+    the bounding box (distance 1). Stops expanding past ``max_depth``, so
+    a cell farther away than that is left at -1 rather than some larger
+    number -- callers that care only about "is this within N layers of
+    air" should treat -1 as "no".
+    """
+    w, h, l = size
     volume = w * h * l
 
     def idx(x: int, y: int, z: int) -> int:
         return (y * l + z) * w + x
 
-    is_air = [grid.palette[p].name in AIR_BLOCK_NAMES for p in grid.blocks]
-
-    # Multi-source BFS: real air cells start at distance 0. Cells touching
-    # the outside of the bounding box are treated as one step away from an
-    # infinite exterior air sea, so they seed at distance 1 (unless they're
-    # already real air, in which case they keep distance 0).
     dist = [-1] * volume
     queue: deque = deque()
 
@@ -77,7 +75,7 @@ def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
     while queue:
         x, y, z = queue.popleft()
         d = dist[idx(x, y, z)]
-        if d >= wall_thickness:
+        if d >= max_depth:
             continue
         for dx, dy, dz in _NEIGHBOR_OFFSETS:
             nx, ny, nz = x + dx, y + dy, z + dz
@@ -86,6 +84,18 @@ def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
                 if dist[ni] == -1:
                     dist[ni] = d + 1
                     queue.append((nx, ny, nz))
+
+    return dist
+
+
+def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
+    if wall_thickness < 1:
+        raise ValueError("wall_thickness must be >= 1")
+
+    w, h, l = grid.width, grid.height, grid.length
+    volume = w * h * l
+    is_air = [grid.palette[p].name in AIR_BLOCK_NAMES for p in grid.blocks]
+    dist = _air_distance(is_air, (w, h, l), max_depth=wall_thickness)
 
     new_palette = list(grid.palette)
     air_index = None
@@ -114,3 +124,48 @@ def hollow_grid(grid: BlockGrid, wall_thickness: int = 1) -> HollowResult:
         source_format=grid.source_format,
     )
     return HollowResult(grid=new_grid, hollowed_count=hollowed_count)
+
+
+def layered_shell(grid: BlockGrid, layer_materials: List[str]) -> BlockGrid:
+    """Rebuild ``grid`` as a multi-material shell: whatever was solid and
+    touches air/outside directly becomes ``layer_materials[0]``, the next
+    layer inward becomes ``layer_materials[1]``, and so on. Anything deeper
+    than ``len(layer_materials)`` layers -- and everything that was already
+    air -- becomes air. Distances are computed once from the *original*
+    air/solid pattern, so (as with :func:`hollow_grid`) the outer surface
+    can never end up with a gap.
+    """
+    if not layer_materials:
+        raise ValueError("layer_materials must not be empty")
+
+    w, h, l = grid.width, grid.height, grid.length
+    volume = w * h * l
+    is_air = [grid.palette[p].name in AIR_BLOCK_NAMES for p in grid.blocks]
+    dist = _air_distance(is_air, (w, h, l), max_depth=len(layer_materials))
+
+    new_palette: List[JavaBlock] = [JavaBlock("minecraft:air")]
+    air_index = 0
+    material_index = {}
+    for name in layer_materials:
+        if name not in material_index:
+            material_index[name] = len(new_palette)
+            new_palette.append(JavaBlock(name))
+
+    new_blocks = [air_index] * volume
+    for i in range(volume):
+        if is_air[i]:
+            continue
+        d = dist[i]
+        if d < 1 or d > len(layer_materials):
+            continue  # too deep (or unreached) -> air
+        new_blocks[i] = material_index[layer_materials[d - 1]]
+
+    return BlockGrid(
+        width=w,
+        height=h,
+        length=l,
+        palette=new_palette,
+        blocks=new_blocks,
+        block_entities=grid.block_entities,
+        source_format=grid.source_format,
+    )
