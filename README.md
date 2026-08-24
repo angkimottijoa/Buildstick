@@ -106,6 +106,48 @@ buildstick house.schem house_hollow.mcstructure --hollow --wall-thickness 1
 확장자가 없거나 알 수 없는 경우 파일 내용을 보고 자동으로 포맷을
 판별합니다.
 
+## 3D 모델(.obj) 복셀화하기: `buildstick-model`
+
+스키매틱이 아니라 `.obj` 3D 모델(예: 건물/조형물 메쉬)을 통째로
+Bedrock 구조물로 만들고 싶다면 `buildstick-model`을 씁니다. 블록
+스키매틱을 읽는 `buildstick`과 달리, 메쉬의 표면을 복셀(블록)로
+직접 래스터화합니다.
+
+```bash
+buildstick-model model.obj model.mcstructure --resolution 128 --up-axis z --block minecraft:smooth_quartz
+```
+
+- `--resolution N` (기본 128): 모델의 가장 긴 변을 몇 블록으로 나타낼지.
+  나머지 두 축은 원본 비율에 맞춰 자동으로 정해집니다.
+- `--up-axis {y,z,-y,-z}` (기본 z): 원본 메쉬에서 "위쪽"이 어느 축인지.
+  건축/CAD 계열 내보내기는 보통 Z가 위쪽이고, 일반적인 OBJ 관례는 Y가
+  위쪽입니다. 결과가 옆으로 누워 나오면 이 값을 바꿔보세요.
+- `--block NAME` (기본 `minecraft:stone`): 채워진 복셀에 쓸 블록.
+- `--solid`: 표면(껍데기)만 만들지 않고, 완전히 둘러싸인 내부까지
+  채워서 꽉 찬 모델로 만듭니다. (메쉬가 실제로 속이 빈 얇은 리본/뼈대
+  형태라면 채울 "내부"가 거의 없어 큰 차이가 없을 수 있습니다 — 실제로
+  변환해보고 판단하는 게 가장 정확합니다.)
+- `--hollow` / `--wall-thickness N`: 만든 결과를 다시 속만 비워서
+  가볍게 만들고 싶을 때 (위 "속이 꽉 찬 구조물 비우기" 섹션과 동일).
+- `--split SIZE`: 결과가 너무 크면 조각내서 설치용 팩으로 (위 "큰
+  구조물 쪼개서 설치하기" 섹션과 동일).
+
+### 복셀화 방식과 한계
+
+삼각형 표면을 무게중심좌표로 촘촘히 샘플링해서(간격이 항상 1블록보다
+작도록 삼각형 크기에 맞춰 자동으로 촘촘함을 조절) 지나가는 모든
+복셀을 채우는 방식입니다. 대부분의 메쉬에서 구멍 없이 잘 동작하지만,
+정확한 삼각형-박스 교차 판정을 하는 정식 래스터라이저는 아니라서
+극단적으로 얇거나 기이한 삼각형에서는 이론상 놓칠 수 있습니다.
+`--solid`로 내부를 채우는 것은 바깥에서 도달할 수 없는 완전히 막힌
+공간만 채우는 방식(`hollow`와 반대 방향의 같은 알고리즘)이라, 메쉬
+자체가 방처럼 닫혀 있지 않으면(예: 얇은 리본/뼈대 구조) 채워질
+내부가 거의 없을 수 있습니다.
+
+색상/재질(.mtl, 텍스처)은 반영하지 않습니다 — Minecraft 블록으로
+직접 대응시킬 정보가 아니라서, 모든 복셀에 `--block`으로 지정한
+블록 하나만 사용합니다.
+
 ## 블록 매핑 전략과 한계 (중요)
 
 Java와 Bedrock 사이에는 Mojang이 공식적으로 공개하는 1:1 변환표가
@@ -269,6 +311,9 @@ src/buildstick/
   converter.py          # 포맷 감지 + 전체 변환 파이프라인 (+ 분할 모드)
   cli.py                # `buildstick` 커맨드
   gui.py                # `buildstick-gui` Tkinter 데스크톱 앱
+  objmesh.py            # 최소한의 .obj 파서 (v/f만, 다각형은 팬 삼각분할)
+  voxelize.py           # 메쉬 표면 복셀화 + 내부 채우기(flood fill)
+  model_cli.py          # `buildstick-model` 커맨드 (.obj -> .mcstructure)
 ```
 
 ## 알려진 한계

@@ -119,17 +119,35 @@ def convert(
         return ConversionResult(grid=grid, mapper=mapper, hollowed_count=hollowed_count)
 
     base_name = sanitize_identifier(os.path.splitext(os.path.basename(input_path))[0])
-    pack_dir = output_path
+    split_result = write_split_pack(
+        grid, mapper, output_path, base_name, split_tile_size,
+        description=f"Buildstick conversion of {os.path.basename(input_path)}",
+    )
+    return ConversionResult(grid=grid, mapper=mapper, hollowed_count=hollowed_count, split=split_result)
+
+
+def write_split_pack(
+    grid: BlockGrid,
+    mapper: BlockMapper,
+    pack_dir: str,
+    base_name: str,
+    tile_size: int,
+    description: str = "",
+) -> SplitResult:
+    """Split ``grid`` into ``tile_size``-capped pieces and write the whole
+    behavior-pack bundle (manifest, piece structures, function installer,
+    Structure-Block installer) into ``pack_dir``. Shared by the schematic
+    and 3D-model conversion paths."""
     os.makedirs(pack_dir, exist_ok=True)
 
-    tiles = tiling.split_grid(grid, split_tile_size)
+    tiles = tiling.split_grid(grid, tile_size)
     if not tiles:
-        raise ValueError("The schematic is entirely air; nothing to convert")
+        raise ValueError("The input is entirely air; nothing to convert")
 
     installer.write_manifest(
         pack_dir,
         pack_display_name=base_name,
-        description=f"Buildstick conversion of {os.path.basename(input_path)}",
+        description=description or f"Buildstick conversion: {base_name}",
     )
     installer.write_tiles(tiles, os.path.join(pack_dir, "structures"), base_name, mapper)
     function_path = installer.write_function(tiles, os.path.join(pack_dir, "functions"), base_name)
@@ -143,7 +161,7 @@ def convert(
     with open(notes_path, "w", encoding="utf-8") as f:
         f.write(installer.build_setup_notes(tiles, base_name))
 
-    split_result = SplitResult(
+    return SplitResult(
         base_name=base_name,
         pack_dir=pack_dir,
         tiles=tiles,
@@ -151,4 +169,3 @@ def convert(
         structure_block_installer_path=sb_path,
         setup_notes_path=notes_path,
     )
-    return ConversionResult(grid=grid, mapper=mapper, hollowed_count=hollowed_count, split=split_result)
