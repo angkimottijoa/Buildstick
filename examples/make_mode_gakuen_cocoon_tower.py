@@ -6,12 +6,14 @@ Unlike the other examples, this one builds a :class:`BlockGrid` directly
 in memory (there's no real-world schematic to read) and feeds it straight
 into the Bedrock writer, skipping the .schem step entirely.
 
-The real building is a ~204 m, 50-story tower with a distinctive tapering
-"cocoon" silhouette -- a narrow entrance, a bulging mid-section, and a
-near-point top -- wrapped in a white diagonal-lattice (diagrid) facade of
-alternating glass and aluminum-louver bands. This script reproduces that
-silhouette and lattice pattern at a scale (45x150x33) that still fits
-inside a single Structure Block's 64x255x64 load limit.
+The real building is a ~204 m, 50-story tower: a near-cylindrical body for
+most of its height that curves inward through its upper third into a
+pointed, ogive-shaped crown -- not a shape that tapers at both ends. Its
+white diagonal-lattice (diagrid) facade is punctuated by a handful of
+large lens-shaped glass openings where the lattice drops away entirely.
+This script reproduces that silhouette, the lattice, and three of those
+openings, at a scale (45x150x33) that still fits inside a single
+Structure Block's 64x255x64 load limit.
 
 Run from the repo root:
     python3 examples/make_mode_gakuen_cocoon_tower.py
@@ -35,28 +37,41 @@ LENGTH = 33  # z
 HEIGHT = 150  # y
 
 # (height fraction, x semi-axis, z semi-axis) keyframes describing the
-# cocoon's silhouette: narrow entrance -> bulge -> tapered near-point top.
+# silhouette: a near-cylindrical body that curves inward over its upper
+# third into a pointed ogive crown (no taper at the base).
 PROFILE = [
-    (0.00, 9.0, 6.0),
-    (0.08, 11.0, 8.0),
-    (0.32, 21.0, 15.5),
-    (0.62, 19.5, 14.5),
-    (0.85, 13.0, 9.5),
-    (0.97, 4.0, 3.0),
-    (1.00, 2.0, 2.0),
+    (0.00, 15.5, 11.0),
+    (0.05, 17.5, 12.5),
+    (0.30, 20.5, 15.0),
+    (0.60, 20.0, 14.5),
+    (0.80, 16.0, 11.5),
+    (0.93, 8.5, 6.0),
+    (0.985, 2.5, 2.0),
+    (1.00, 0.6, 0.6),
+]
+
+# Large lens-shaped openings in the diagrid, each as (height fraction
+# center, height fraction half-span, angle center in degrees, angle
+# half-span in degrees). Angle 0 points along +x; matches the one big
+# void around a third of the way up plus the pair of smaller ones near
+# the crown seen from above in the reference footage.
+VOIDS = [
+    (0.34, 0.085, 0.0, 29.0),
+    (0.80, 0.055, -35.0, 17.0),
+    (0.80, 0.055, 35.0, 17.0),
 ]
 
 SHELL_THICKNESS = 1.4
 DIAGRID_PERIOD = 6
 PLAZA_PAD = 3
+TIP_RADIUS = 1.6
 
 AIR = "minecraft:air"
 FRAME = "minecraft:white_concrete"
 GLASS = "minecraft:light_blue_stained_glass"
+VOID_GLASS = "minecraft:gray_stained_glass"
 PLINTH = "minecraft:light_gray_concrete"
 PLAZA = "minecraft:polished_andesite"
-HELIPAD_RING = "minecraft:yellow_concrete"
-HELIPAD_MARK = "minecraft:white_concrete"
 
 
 def _smoothstep(t: float) -> float:
@@ -74,8 +89,22 @@ def radii_at(y_frac: float):
     return PROFILE[-1][1], PROFILE[-1][2]
 
 
+def _angle_diff(a: float, b: float) -> float:
+    """Smallest signed difference between two angles, in radians."""
+    return (a - b + math.pi) % (2 * math.pi) - math.pi
+
+
+def in_void(y_frac: float, theta: float) -> bool:
+    for y_c, y_half, ang_c_deg, ang_half_deg in VOIDS:
+        dy = (y_frac - y_c) / y_half
+        dtheta = _angle_diff(theta, math.radians(ang_c_deg)) / math.radians(ang_half_deg)
+        if dy * dy + dtheta * dtheta <= 1.0:
+            return True
+    return False
+
+
 def build_grid() -> BlockGrid:
-    palette_names = [AIR, FRAME, GLASS, PLINTH, PLAZA, HELIPAD_RING, HELIPAD_MARK]
+    palette_names = [AIR, FRAME, GLASS, VOID_GLASS, PLINTH, PLAZA]
     palette_index = {name: i for i, name in enumerate(palette_names)}
     blocks = [0] * (WIDTH * HEIGHT * LENGTH)
     cx, cz = (WIDTH - 1) / 2.0, (LENGTH - 1) / 2.0
@@ -95,8 +124,8 @@ def build_grid() -> BlockGrid:
         y_frac = y / (HEIGHT - 1)
         rx, rz = radii_at(y_frac)
         inner_rx, inner_rz = max(rx - SHELL_THICKNESS, 0.5), max(rz - SHELL_THICKNESS, 0.5)
-        is_plinth = y_frac < 0.06
-        is_cap = y_frac > 0.985
+        is_plinth = y_frac < 0.03
+        is_tip = rx < TIP_RADIUS or rz < TIP_RADIUS
 
         for x in range(WIDTH):
             for z in range(LENGTH):
@@ -104,21 +133,24 @@ def build_grid() -> BlockGrid:
                 if nx * nx + nz * nz > 1.0:
                     continue  # outside the silhouette
 
-                inner_nx, inner_nz = (x - cx) / inner_rx, (z - cz) / inner_rz
-                if not is_cap and inner_nx * inner_nx + inner_nz * inner_nz <= 1.0:
-                    continue  # hollow interior, keep only the shell
+                if not is_tip:
+                    inner_nx, inner_nz = (x - cx) / inner_rx, (z - cz) / inner_rz
+                    if inner_nx * inner_nx + inner_nz * inner_nz <= 1.0:
+                        continue  # hollow interior, keep only the shell
 
-                if is_plinth:
+                if is_tip:
+                    set_block(x, y, z, FRAME)  # solid nub closing off the pointed crown
+                elif is_plinth:
                     set_block(x, y, z, PLINTH)
-                elif is_cap:
-                    on_cross = abs(x - cx) < 1.5 or abs(z - cz) < 1.5
-                    set_block(x, y, z, HELIPAD_MARK if on_cross else HELIPAD_RING)
                 else:
                     theta = math.atan2(nz, nx)
-                    arc = theta * (rx + rz) / 2.0
-                    diag_a = round(arc + y) % DIAGRID_PERIOD
-                    diag_b = round(arc - y) % DIAGRID_PERIOD
-                    set_block(x, y, z, FRAME if (diag_a <= 1 or diag_b <= 1) else GLASS)
+                    if in_void(y_frac, theta):
+                        set_block(x, y, z, VOID_GLASS)
+                    else:
+                        arc = theta * (rx + rz) / 2.0
+                        diag_a = round(arc + y) % DIAGRID_PERIOD
+                        diag_b = round(arc - y) % DIAGRID_PERIOD
+                        set_block(x, y, z, FRAME if (diag_a <= 1 or diag_b <= 1) else GLASS)
 
     palette = [JavaBlock(name) for name in palette_names]
     return BlockGrid(WIDTH, HEIGHT, LENGTH, palette, blocks, source_format="procedural")
