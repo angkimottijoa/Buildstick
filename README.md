@@ -73,6 +73,24 @@ print(result.mapper.summary())
 (`split_tile_size`를 줬을 때의 `SplitResult`, 아니면 `None`) 필드를 가진
 `ConversionResult`를 반환합니다.
 
+## 예제: 절차적으로 생성한 3D 모델 (도쿄 신주쿠 모드 학원 코쿤타워)
+
+실제 스키매틱 없이 코드로 직접 `BlockGrid`를 만들어 `.mcstructure`를
+생성하는 예제입니다 (`.schem` 변환 단계가 필요 없습니다). 도쿄 신주쿠의
+모드 학원 코쿤타워(モード学園コクーンタワー)의 누에고치 모양 실루엣과
+흰색 대각선 격자(다이아그리드) 외관을 45x150x33 크기로 재현합니다 —
+구조물 블록 저장 한계(64x255x64) 안에 들어가는 크기입니다.
+
+```bash
+python3 examples/make_mode_gakuen_cocoon_tower.py
+```
+
+`examples/mode_gakuen_cocoon_tower.mcstructure`가 생성되며, 이미 Bedrock
+포맷이므로 `buildstick` 변환 없이 바로 월드의 `structures/` 폴더에 넣고
+구조물 블록으로 불러오면 됩니다. 자체 절차적 생성 스크립트를 만들 때
+참고할 수 있는 예제이기도 합니다 (`BlockGrid`를 직접 채운 뒤
+`bedrock_structure.write_file()`로 바로 저장).
+
 ## 속이 꽉 찬 구조물 비우기 (`--hollow`)
 
 스키매틱 내부가 꽉 채워진 경우, 겉모습은 그대로 두고 완전히 둘러싸인
