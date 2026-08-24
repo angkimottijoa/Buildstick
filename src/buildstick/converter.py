@@ -1,12 +1,38 @@
 """Top-level glue: detect the input schematic format, parse it, map its
-blocks, and write out a Bedrock ``.mcstructure`` file."""
+blocks, and write out a Bedrock ``.mcstructure`` file (or, when splitting
+is requested, a behavior-pack-shaped bundle of pieces plus two different
+"install the whole thing" mechanisms -- see :mod:`installer`)."""
 from __future__ import annotations
 
-from typing import Optional, Tuple
+import os
+import re
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
-from . import bedrock_structure, legacy_schematic, nbt, schem
+from . import bedrock_structure, installer, legacy_schematic, nbt, schem, tiling
 from .block_mapping import BlockMapper, load_overrides
 from .blockgrid import BlockGrid
+from .tiling import Tile
+
+_IDENTIFIER_RE = re.compile(r"[^a-z0-9_]+")
+
+
+def sanitize_identifier(name: str) -> str:
+    """Turn an arbitrary filename into a valid, lowercase Bedrock-style
+    resource identifier (used as both a folder name and a structure
+    namespace)."""
+    slug = _IDENTIFIER_RE.sub("_", name.lower()).strip("_")
+    return slug or "build"
+
+
+@dataclass
+class SplitResult:
+    base_name: str
+    pack_dir: str
+    tiles: List[Tile]
+    function_path: str
+    structure_block_installer_path: str
+    setup_notes_path: str
 
 
 def _sniff_format(data: bytes) -> str:
@@ -44,9 +70,63 @@ def load_schematic(path: str) -> BlockGrid:
     return legacy_schematic.load(data)
 
 
-def convert(input_path: str, output_path: str, overrides_path: Optional[str] = None) -> Tuple[BlockGrid, BlockMapper]:
+def convert(
+    input_path: str,
+    output_path: str,
+    overrides_path: Optional[str] = None,
+    split_tile_size: Optional[int] = None,
+) -> Tuple[BlockGrid, BlockMapper, Optional[SplitResult]]:
+    """Convert ``input_path`` into ``output_path``.
+
+    With ``split_tile_size`` left as ``None``, writes a single
+    ``.mcstructure`` file at ``output_path`` (as long as it fits under
+    :data:`bedrock_structure.MAX_STRUCTURE_VOLUME`).
+
+    With ``split_tile_size`` set, ``output_path`` is treated as a directory
+    that a ready-to-use behavior pack is written into: one ``.mcstructure``
+    per tile (each tile capped at ``split_tile_size`` blocks per axis), a
+    ``.mcfunction`` that loads every tile back into place, and a
+    best-effort Structure-Block "ghost" installer. See :mod:`installer`.
+    """
     grid = load_schematic(input_path)
     overrides = load_overrides(overrides_path) if overrides_path else None
     mapper = BlockMapper(overrides)
-    bedrock_structure.write_file(output_path, grid, mapper)
-    return grid, mapper
+
+    if split_tile_size is None:
+        bedrock_structure.write_file(output_path, grid, mapper)
+        return grid, mapper, None
+
+    base_name = sanitize_identifier(os.path.splitext(os.path.basename(input_path))[0])
+    pack_dir = output_path
+    os.makedirs(pack_dir, exist_ok=True)
+
+    tiles = tiling.split_grid(grid, split_tile_size)
+    if not tiles:
+        raise ValueError("The schematic is entirely air; nothing to convert")
+
+    installer.write_manifest(
+        pack_dir,
+        pack_display_name=base_name,
+        description=f"Buildstick conversion of {os.path.basename(input_path)}",
+    )
+    installer.write_tiles(tiles, os.path.join(pack_dir, "structures"), base_name, mapper)
+    function_path = installer.write_function(tiles, os.path.join(pack_dir, "functions"), base_name)
+
+    sb_root = installer.build_structure_block_installer((grid.width, grid.height, grid.length), tiles, base_name)
+    sb_path = os.path.join(pack_dir, f"{base_name}_structure_block_installer.mcstructure")
+    with open(sb_path, "wb") as f:
+        f.write(nbt.dumps(sb_root, name="", little_endian=True))
+
+    notes_path = os.path.join(pack_dir, f"{base_name}_structure_block_installer_notes.txt")
+    with open(notes_path, "w", encoding="utf-8") as f:
+        f.write(installer.build_setup_notes(tiles, base_name))
+
+    result = SplitResult(
+        base_name=base_name,
+        pack_dir=pack_dir,
+        tiles=tiles,
+        function_path=function_path,
+        structure_block_installer_path=sb_path,
+        setup_notes_path=notes_path,
+    )
+    return grid, mapper, result

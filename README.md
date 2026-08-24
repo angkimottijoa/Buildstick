@@ -13,7 +13,22 @@ pip install -e .
 
 Python 3.8 이상이면 됩니다. 별도 의존성은 없습니다.
 
-## 사용법
+## 데스크톱 앱 (GUI)
+
+명령줄이 익숙하지 않다면 Tkinter 기반 데스크톱 앱을 쓸 수 있습니다. (Python
+표준 배포판에는 보통 Tkinter가 포함되어 있습니다. 일부 최소 설치형 Linux
+배포판에서는 `python3-tk` 계열 패키지를 따로 설치해야 할 수 있습니다.)
+
+```bash
+buildstick-gui
+# 또는
+python3 -m buildstick.gui
+```
+
+파일 선택 → (선택) 조각내기 체크 → 출력 위치 선택 → "변환하기"만 누르면
+됩니다. 진행 상황과 블록 매핑 요약이 로그 창에 그대로 표시됩니다.
+
+## 사용법 (CLI)
 
 ```bash
 buildstick <입력.schem 또는 .schematic> <출력.mcstructure>
@@ -117,6 +132,69 @@ Bedrock이 구조물을 불러올 때 내부적으로 블록 상태를 최신 �
 buildstick input.schem output.mcstructure --overrides my_overrides.json
 ```
 
+## 큰 구조물 쪼개서 설치하기 (`--split`)
+
+Bedrock의 구조물 블록은 **한 변에 최대 64블록(높이는 최대 255블록)** 까지만
+저장할 수 있습니다. 이 한계 안에서 큰 건축물을 실제로 설치하려면
+여러 조각으로 나눈 뒤 다시 조립하는 절차가 필요합니다. `--split`으로
+이 과정을 자동화할 수 있습니다.
+
+```bash
+buildstick my_castle.schem out_pack --split 64
+```
+
+`out_pack`은 파일이 아니라 **폴더**가 되며, 그대로 `com.mojang/development_behavior_packs/`
+에 복사해서 쓸 수 있는 비헤이비어 팩 형태로 생성됩니다.
+
+```
+out_pack/
+  manifest.json
+  structures/my_castle/tile_0_0_0.mcstructure   # 조각들 (빈 조각은 자동 제외)
+  structures/my_castle/tile_1_0_0.mcstructure
+  ...
+  functions/my_castle/build.mcfunction          # 자동 조립용 함수
+  my_castle_structure_block_installer.mcstructure  # 구조물 블록 설치용(베스트 에포트)
+  my_castle_structure_block_installer_notes.txt    # 위 설치용의 수동 설정 안내
+```
+
+두 가지 조립 방법을 모두 만들어 둡니다.
+
+### 1) 함수 자동 조립 (권장, 안정적으로 동작)
+
+`build.mcfunction` 안에는 조각마다 `/structure load` 명령이 한 줄씩 들어
+있습니다. 팩을 월드에서 활성화한 뒤, 원하는 시작 위치(스키매틱의
+(0,0,0) 코너에 해당하는 자리)에 서서 딱 한 번 실행하면 모든 조각이
+순서대로 정확한 위치에 로드됩니다.
+
+```
+/function my_castle/build
+```
+
+명령 블록 하나에 이 함수를 걸어두면 버튼 한 번으로 전체가 조립됩니다.
+
+### 2) 구조물 블록 설치용 (말씀하신 방식, 베스트 에포트)
+
+`..._structure_block_installer.mcstructure`는 원본 건축물과 **같은
+전체 크기**를 가지지만 내부는 거의 비어 있고, 각 조각이 원래 있어야 할
+정확한 위치에 `Load` 모드로 미리 설정된 구조물 블록이 하나씩 박혀
+있는 "유령 구조물"입니다. 이 구조물을 원하는 자리에 불러온 뒤, 각
+구조물 블록을 열어 `Load` 버튼만 눌러주면 그 자리에 해당 조각이
+채워집니다.
+
+> ⚠️ **주의**: Bedrock은 구조물 블록의 NBT 형식을 공식 문서로 공개하지
+> 않아서, 이름/모드 자동 채움은 여러 커뮤니티 자료를 교차 확인한
+> 베스트 에포트입니다. 게임 버전에 따라 자동으로 채워지지 않을 수도
+> 있습니다. 그런 경우를 대비해 `..._notes.txt`에 블록마다 채워야 할
+> `Structure Name`, `Mode`, `Relative Offset`, `Size` 값을 모두 적어
+> 두었으니 참고해서 수동으로 입력하면 됩니다. 또한 **구조물 블록은
+> Java/Bedrock 어느 쪽이든 레드스톤으로 자동 트리거되지 않고 클릭이
+> 필요**하므로, 완전 자동 조립이 필요하다면 1번(함수) 방식을 쓰세요.
+
+### CLI/GUI 옵션
+
+- CLI: `buildstick input.schem out_pack --split 64`
+- GUI: "큰 구조물을 조각내서 설치용 팩으로 만들기" 체크 후 조각 크기 입력
+
 ## 워터로깅
 
 Java의 `waterlogged=true` 속성은 Bedrock 구조물 포맷의 두 번째 블록
@@ -125,8 +203,11 @@ Java의 `waterlogged=true` 속성은 Bedrock 구조물 포맷의 두 번째 블�
 
 ## 구조물 크기 제한
 
-Bedrock 구조물/명령 한계에 맞춰 한 축이 512블록을 넘으면 변환을
-거부합니다.
+`--split` 없이 단일 파일로 변환할 때는 전체 부피(가로x세로x세로)가
+5천만 블록을 넘으면 변환을 거부합니다(비정상적으로 큰 입력이 메모리를
+과도하게 잡아먹는 것을 막기 위한 안전장치일 뿐, Mojang이 정한 값은
+아닙니다). 구조물 블록 UI 자체의 64x255x64 저장 한계에 맞춰 조각을
+내고 싶다면 `--split 64`를 사용하세요.
 
 ## 테스트
 
@@ -137,7 +218,8 @@ pytest
 
 NBT 리더/라이터의 바이트 단위 정확성, `.schem`/`.schematic` 파서, 블록
 매핑 규칙, `.mcstructure` 직렬화(팔레트 중복 제거, 인덱스 공식,
-워터로깅 레이어)까지 전 구간을 커버하는 테스트가 포함되어 있습니다.
+워터로깅 레이어), 조각내기(tiling), 설치용 팩 생성까지 전 구간을
+커버하는 테스트가 포함되어 있습니다.
 
 ## 프로젝트 구조
 
@@ -151,8 +233,11 @@ src/buildstick/
   legacy_ids.py         # 레거시 숫자 ID -> 최신 Java 블록명 테이블
   block_mapping.py      # Java -> Bedrock 블록/상태 매핑 엔진
   bedrock_structure.py  # .mcstructure NBT 빌더/직렬화
-  converter.py          # 포맷 감지 + 전체 변환 파이프라인
+  tiling.py             # 큰 BlockGrid를 조각(Tile)으로 분할
+  installer.py          # 함수 설치용 + 구조물 블록 설치용 생성
+  converter.py          # 포맷 감지 + 전체 변환 파이프라인 (+ 분할 모드)
   cli.py                # `buildstick` 커맨드
+  gui.py                # `buildstick-gui` Tkinter 데스크톱 앱
 ```
 
 ## 알려진 한계
@@ -162,3 +247,5 @@ src/buildstick/
   (구조물 자체의 블록 형태만 옮깁니다).
 - 레거시 `.schematic`은 자주 쓰이는 바닐라 블록 위주로만 지원합니다.
 - Litematica `.litematic` 포맷은 아직 지원하지 않습니다.
+- 구조물 블록 설치용의 NBT 자동 채움은 베스트 에포트입니다 (위 "큰 구조물
+  쪼개서 설치하기" 섹션 참고).

@@ -13,6 +13,7 @@ dependencies = []
 
 [project.scripts]
 buildstick = "buildstick.cli:main"
+buildstick-gui = "buildstick.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

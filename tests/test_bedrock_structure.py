@@ -68,7 +68,9 @@ def test_palette_is_deduplicated():
 
 
 def test_oversized_structure_is_rejected():
-    grid = BlockGrid(width=1000, height=1, length=1, palette=[JavaBlock("minecraft:air")], blocks=[0] * 1000)
+    # width*height*length exceeds MAX_STRUCTURE_VOLUME without actually
+    # allocating that many blocks (JavaBlock/blocks list stay tiny).
+    grid = BlockGrid(width=100_000, height=100_000, length=100_000, palette=[JavaBlock("minecraft:air")], blocks=[0])
     mapper = BlockMapper()
     try:
         bedrock_structure.build(grid, mapper)

@@ -258,7 +258,8 @@ def dumps(root: Compound, name: str = "", little_endian: bool = False) -> bytes:
 
 
 def dump_gzip(root: Compound, name: str = "", little_endian: bool = False) -> bytes:
-    return gzip.compress(dumps(root, name, little_endian))
+    # mtime=0 keeps output byte-for-byte reproducible across runs.
+    return gzip.compress(dumps(root, name, little_endian), mtime=0)
 
 
 def loads(data: bytes, little_endian: bool = False):
