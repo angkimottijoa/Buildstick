@@ -104,7 +104,7 @@ def _write_behavior_pack(
             "minecraft:block": {
                 "description": {
                     "identifier": c.block_id,
-                    "menu_category": {"category": "construction"},
+                    "menu_category": {"category": "construction", "group": "itemGroup.name.concrete"},
                 },
                 "components": {
                     "minecraft:material_instances": {
@@ -125,7 +125,7 @@ def _write_behavior_pack(
             "minecraft:item": {
                 "description": {
                     "identifier": c.block_id,
-                    "menu_category": {"category": "construction"},
+                    "menu_category": {"category": "construction", "group": "itemGroup.name.concrete"},
                 },
                 "components": {
                     "minecraft:icon": {"texture": texture_key},

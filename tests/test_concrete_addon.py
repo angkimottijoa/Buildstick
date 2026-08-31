@@ -70,8 +70,12 @@ def test_generate_addon_writes_matching_pack_pair(tmp_path):
     assert len(texture_files) == 12
 
     block_def = json.loads(block_files[0].read_text(encoding="utf-8"))
-    identifier = block_def["minecraft:block"]["description"]["identifier"]
-    assert identifier.startswith("testns:concrete_")
+    block_desc = block_def["minecraft:block"]["description"]
+    assert block_desc["identifier"].startswith("testns:concrete_")
+    assert block_desc["menu_category"]["group"] == "itemGroup.name.concrete"
+
+    item_def = json.loads(item_files[0].read_text(encoding="utf-8"))
+    assert item_def["minecraft:item"]["description"]["menu_category"]["group"] == "itemGroup.name.concrete"
 
     terrain = json.loads((result.rp_dir / "textures" / "terrain_texture.json").read_text(encoding="utf-8"))
     assert len(terrain["texture_data"]) == 12
