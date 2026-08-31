@@ -15,6 +15,7 @@ dependencies = []
 buildstick = "buildstick.cli:main"
 buildstick-gui = "buildstick.gui:main"
 buildstick-model = "buildstick.model_cli:main"
+buildstick-concrete-addon = "buildstick.concrete_addon_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -292,6 +292,42 @@ out_pack/
   의미가 있습니다(레이어를 깎아낼 두께가 있어야 하므로) — `.obj` 모델은
   `voxelize.fill_interior()`로 먼저 속을 채운 뒤에 적용하세요.
 
+## 콘크리트 색깔 애드온 만들기: `buildstick-concrete-addon`
+
+스키매틱 변환과는 별개로, 바닐라에 없는 색상의 콘크리트 블록을 원하는
+개수만큼 담은 Bedrock 애드온(비헤이비어팩+리소스팩)을 생성하는 도구입니다.
+바닐라 콘크리트는 16색뿐이라, 색상마다 커스텀 블록/아이템/텍스처/전리품
+테이블을 만들어서 채워 넣습니다.
+
+```bash
+buildstick-concrete-addon out/concrete_100.mcaddon --count 100
+```
+
+- 출력 경로가 `.mcaddon`으로 끝나면 더블클릭(또는 모바일 공유)만으로
+  바로 임포트되는 단일 파일 하나로 묶어줍니다.
+- 그 외의 경로를 주면 `<namespace>_concrete_colors_bp` /
+  `..._rp` 두 폴더를 그대로 생성합니다(`com.mojang/development_*_packs/`에
+  복사해서 쓰기 좋음).
+- `--count N` (기본 100): 생성할 색상 개수.
+- `--namespace NS` (기본 `buildstick`): 블록/아이템 식별자 네임스페이스.
+  예: `buildstick:concrete_001`.
+
+색상은 HLS 색공간에서 색상(hue)×명도(lightness) 격자를 균등하게 나눠
+뽑기 때문에, 크리에이티브 인벤토리에서 같은 계열 색이 옆으로 이어져
+보입니다. 각 블록은 자기 자신을 드롭하는 전리품 테이블을 갖고 있어
+서바이벌에서 캐도 정상적으로 회수됩니다. PNG 텍스처와 팩 아이콘까지
+외부 의존성 없이 순수 Python으로 직접 인코딩합니다
+(`src/buildstick/png_writer.py`).
+
+### Python API로 사용하기
+
+```python
+from buildstick.concrete_addon import generate_addon, package_mcaddon
+
+result = generate_addon("out", count=100, namespace="mycolors")
+package_mcaddon(result.bp_dir, result.rp_dir, "out/mycolors.mcaddon")
+```
+
 ## 워터로깅
 
 Java의 `waterlogged=true` 속성은 Bedrock 구조물 포맷의 두 번째 블록
@@ -339,6 +375,10 @@ src/buildstick/
   objmesh.py            # 최소한의 .obj 파서 (v/f만, 다각형은 팬 삼각분할)
   voxelize.py           # 메쉬 표면 복셀화 + 내부 채우기(flood fill)
   model_cli.py          # `buildstick-model` 커맨드 (.obj -> .mcstructure)
+  png_writer.py          # 의존성 없는 최소 PNG 인코더 (RGB, 논-인터레이스)
+  concrete_palette.py     # 콘크리트 색상 팔레트 생성 (HLS 색상x명도 격자)
+  concrete_addon.py       # 콘크리트 색상 애드온(BP+RP) 빌더 + .mcaddon 패키징
+  concrete_addon_cli.py   # `buildstick-concrete-addon` 커맨드
 ```
 
 ## 알려진 한계
